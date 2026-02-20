@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MIZUHO Blue Canvas Pro</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script src="https://unpkg.com/prop-types@15.6/prop-types.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.1.12/umd/Recharts.js"></script>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
+        
+        @keyframes fade-in-up {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up { animation: fade-in-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        
+        @keyframes pulse-slow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+        .animate-pulse-slow { animation: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+        body { margin: 0; padding: 0; background-color: #020617; font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; }
+    </style>
+</head>
+<body>
+    <div id="root">
+        <div style="display: flex; justify-content: center; align-items: center; height: 100vh; color: white; font-family: sans-serif;">
+            <div style="text-align: center;">
+                <h2 style="font-size: 24px; font-weight: bold; margin-bottom: 8px;">MIZUHO <span style="color: #ef4444;">Rakuten</span></h2>
+                <p style="color: #94a3b8;">システムを起動中...</p>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+        const { 
+          LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip: RechartsTooltip, ResponsiveContainer, 
+          AreaChart, Area, Legend
+        } = window.Recharts;
+
+        // --- Icon Component ---
+        const Icon = ({ name, size = 24, className = '' }) => {
+            const icon = window.lucide.icons[name];
+            if (!icon) return null;
+            const svgStr = icon.toSvg({ width: size, height: size, class: className });
+            return <span dangerouslySetInnerHTML={{ __html: svgStr }} className={`inline-flex items-center justify-center ${className}`} />;
+        };
+
+        // --- データセット ---
+        const STOCKS = [
+          { id: 'toyota', name: 'トヨタ自動車', ticker: '7203.T', basePrice: 3800, volatility: 0.015, description: '日本を代表する世界的自動車メーカー。', tag: '大型優良株', tip: '【王道・安定】日本の景気や為替（円安による輸出増益）の恩恵を受けやすい銘柄。長期的な資産形成の土台として人気です。' },
+          { id: 'mufg', name: '三菱UFJ FGC', ticker: '8306.T', basePrice: 1600, volatility: 0.02, description: '国内最大の金融グループ。高配当が魅力。', tag: 'バリュー・高配当', tip: '【金利と連動】日銀の利上げなど、金利が上がると銀行の利ざや（利益）が拡大しやすいため、インフレ局面に強い銘柄とされています。' },
+          { id: 'sony', name: 'ソニーグループ', ticker: '6758.T', basePrice: 13000, volatility: 0.02, description: 'ゲーム・音楽・半導体の複合企業。', tag: 'グローバル・ハイテク', tip: '【多角化】エンタメから半導体まで幅広い事業を展開しているため、一つのセクターの不調をカバーしやすい特徴があります。' },
+          { id: 'fastret', name: 'ファーストリテイリング', ticker: '9983.T', basePrice: 42000, volatility: 0.025, description: 'ユニクロを展開する世界的小売大手。', tag: '内需・グローバル', tip: '【値がさ株】株価が高いため日経平均株価への影響度が非常に大きい銘柄です。アジアを中心とした海外成長がカギです。' },
+          { id: 'nintendo', name: '任天堂', ticker: '7974.T', basePrice: 8500, volatility: 0.025, description: '世界的エンターテインメント・ゲーム企業。', tag: '推し活・グロース', tip: '【推し活投資】「自分が好きな製品・サービスを作っている会社」を応援する投資は、株価下落時にも長期保有するモチベーションに繋がります。' },
+          { id: 'apple', name: 'Apple Inc', ticker: 'AAPL', basePrice: 26000, volatility: 0.02, description: 'iPhoneを展開する世界最大のIT企業。', tag: '米国株・コア資産', tip: '【圧倒的ブランド】強力なブランド力とキャッシュフローを持ち、ポートフォリオの核（コア）として長期保有されることが多い銘柄です。' },
+          { id: 'nvidia', name: 'NVIDIA Corp', ticker: 'NVDA', basePrice: 13500, volatility: 0.05, description: 'AI半導体で世界を牽引する米国トップ企業。', tag: 'ハイパーグロース', tip: '【ハイリスク・ハイリターン】圧倒的な成長期待がある一方、値動き（ボラティリティ）が極めて激しいため、ポートフォリオの一部に留めるのがセオリーです。' },
+          { id: 'sp500', name: 'eMAXIS Slim 米国株式', ticker: 'S&P500', basePrice: 28000, volatility: 0.01, description: '米国の主要500社に分散投資するインデックス。', tag: 'インデックス・積立', tip: '【分散投資の最適解】これ一つで米国全体に投資できるため、初心者の積立投資（NISAなど）で最も選ばれている金融商品です。' },
+        ];
+
+        const SCENARIOS = {
+          corona: { label: 'コロナショック (2020)', description: 'パンデミックによる急激な市場収縮と金融緩和による回復。', data: [ { month: '1月', value: 100 }, { month: '2月', value: 95 }, { month: '3月', value: 68 }, { month: '4月', value: 78 }, { month: '5月', value: 85 }, { month: '6月', value: 92 }, { month: '7月', value: 96 }, { month: '8月', value: 105 }, { month: '9月', value: 112 } ], insightTitle: 'パニック売りの境界線', insightText: '市場心理: 恐怖で売却する投資家多数。しかし、優良資産ならここが絶好の「買い場」でした。暴落時こそ冷静な分析が求められます。' },
+          lehman: { label: 'リーマンショック (2008)', description: '100年に一度の金融危機。長期間にわたる市場の低迷。', data: [ { month: '1月', value: 100 }, { month: '3月', value: 90 }, { month: '5月', value: 85 }, { month: '7月', value: 75 }, { month: '9月', value: 50 }, { month: '11月', value: 45 }, { month: '1月(翌)', value: 48 }, { month: '3月(翌)', value: 52 }, { month: '5月(翌)', value: 55 } ], insightTitle: '相場の「冬の時代」', insightText: '数年に及ぶ株価低迷期。この辛い期間に積立投資を”やめずに継続”できたかどうかが、その後の資産規模のケタを決定づけました。' },
+          abenomics: { label: 'アベノミクス相場 (2013-)', description: '大規模な金融緩和による継続的な株価上昇局面。', data: [ { month: '1月', value: 100 }, { month: '3月', value: 108 }, { month: '5月', value: 115 }, { month: '7月', value: 110 }, { month: '9月', value: 125 }, { month: '11月', value: 135 }, { month: '1月(翌)', value: 140 }, { month: '3月(翌)', value: 145 }, { month: '5月(翌)', value: 155 } ], insightTitle: '機会損失というリスク', insightText: '右肩上がりの相場やインフレ局面では、「投資せず現金で持っていること」自体が資産価値を目減りさせるリスク（機会損失）になります。' },
+          inflation: { label: 'インフレと利上げ (2022)', description: '急激な物価高と各国の利上げによる、グロース株の大幅調整。', data: [ { month: '1月', value: 100 }, { month: '2月', value: 92 }, { month: '3月', value: 95 }, { month: '4月', value: 85 }, { month: '5月', value: 82 }, { month: '6月', value: 75 }, { month: '7月', value: 82 }, { month: '8月', value: 85 }, { month: '9月', value: 78 } ], insightTitle: '分散投資の真価', insightText: '金利上昇局面では将来の成長を期待して買われていた株（ハイテク株等）が大きく売られます。資産を分散させることの重要性が浮き彫りになりました。' },
+        };
+
+        const INSIGHT_COLUMNS = [
+          { id: 1, title: '若年層向け：NISAとiDeCoの最適解', category: '資産形成', summary: '非課税メリットを最大限に活かし、少額から始める長期投資の基本戦略。' },
+          { id: 2, title: '金利上昇局面におけるバリュー株の強さ', category: 'マーケット', summary: '日銀の金融政策変更が、銀行株などの大型バリュー株に与える影響を分析。' },
+          { id: 3, title: 'AIブームは本物か？半導体サイクルの見方', category: 'マクロ経済', summary: 'NVIDIAに牽引されるAI市場の現状と、シリコンサイクルの過去データからの考察。' },
+        ];
+
+        // 証券語録辞典のデータ
+        const GLOSSARY = [
+          { term: 'ボラティリティ (Volatility)', desc: '株価などの価格変動の激しさのこと。ボラティリティが大きいほど「ハイリスク・ハイリターン」な銘柄とされます。' },
+          { term: 'ドルコスト平均法', desc: '毎月一定の金額で同じ金融商品を購入し続ける投資手法。相場が安い時は多く、高い時は少なく買うことで平均購入単価を抑える効果があります。' },
+          { term: 'ファンダメンタルズ', desc: '企業業績や財務状況、国の経済成長率など、投資判断の基礎となる経済的な条件のこと。' },
+          { term: 'インカムゲイン / キャピタルゲイン', desc: '配当金のように資産保有中に得られる収益が「インカムゲイン」。株を売却した際の値上がり益が「キャピタルゲイン」です。' },
+          { term: 'ポートフォリオ', desc: '投資家が保有している金融商品（現金、株式、債券など）の組み合わせのこと。' },
+          { term: '約定（やくじょう）', desc: '株式の売買注文が成立すること。買付や売却が完了した状態を指します。' },
+        ];
+
+        // 〇×クイズのデータ
+        const QUIZ_QUESTIONS = [
+          { q: '株式の「分散投資」とは、一番儲かりそうな1つの銘柄に全資金を集中させることである。', a: false, expl: '分散投資は、1つの銘柄に集中せず、複数の異なる銘柄や資産（株や債券など）に分けて投資し、リスクを減らす手法です。' },
+          { q: 'インフレ（物価上昇）が起きると、銀行に預けている「現金」の実質的な価値は目減りする。', a: true, expl: '物価が上がると、同じ金額で買えるモノの量が減るため、現金の価値は相対的に下がります。インフレ対策として株式などの資産を持つことが重要です。' },
+          { q: 'NISA（少額投資非課税制度）を利用すると、投資で得た利益にかかる約20%の税金が非課税（ゼロ）になる。', a: true, expl: 'NISA口座内で購入した金融商品から得られる利益（配当金や売却益）には税金がかからないため、資産形成に非常に有利な制度です。' },
+          { q: '「ドルコスト平均法」とは、相場が一番安いタイミングを見計らって一括で大量に買う投資手法である。', a: false, expl: 'タイミングを見計らうのではなく、定期的に「一定の金額」を買い続ける手法です。価格が高い時は少なく、安い時は多く買うことで平均単価を抑えられます。' },
+          { q: '企業の株価は、現在の業績だけでなく、将来の成長への「期待」も反映して動く。', a: true, expl: '現在赤字であっても、将来大きな利益を出す期待（AIなどの新技術開発など）があれば、株価は先行して上昇することがよくあります。' }
+        ];
+
+        // --- 共通コンポーネント ---
+        const Card = ({ children, className = '', title, action }) => (
+          <div className={`bg-slate-900/60 backdrop-blur-xl rounded-2xl border border-slate-700/50 shadow-2xl overflow-hidden flex flex-col ${className}`}>
+            {(title || action) && (
+              <div className="px-6 py-4 border-b border-slate-700/50 flex justify-between items-center bg-slate-800/30 shrink-0">
+                {title && <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2 tracking-wide">{title}</h3>}
+                {action && <div>{action}</div>}
+              </div>
+            )}
+            <div className="p-6 flex-1 flex flex-col min-h-0">{children}</div>
+          </div>
+        );
+
+        // --- AI フィードバック生成ロジック ---
+        const generateAIFeedback = (portfolio, points, total) => {
+            if (total === 0) return "まずはポイントを使って、気になった銘柄を購入してみましょう。";
+            const cashRatio = points / total;
+            
+            if (cashRatio > 0.8) return "現金の比率が非常に高いですね。インフレによる現金の価値目減りリスクを防ぐため、S&P500などのインデックス銘柄への分散投資を検討してみましょう。";
+            if (cashRatio < 0.05) return "買付余力（ポイント残高）が少なくなっています。相場が急落した際の「買い増しチャンス」に備えて、一定の現金（ポイント）は残しておくのがプロの鉄則です。";
+            
+            let nvidiaRatio = 0, sp500Ratio = 0;
+            if (portfolio['nvidia']) nvidiaRatio = (portfolio['nvidia'] * STOCKS.find(s=>s.id==='nvidia').basePrice) / total;
+            if (portfolio['sp500']) sp500Ratio = (portfolio['sp500'] * STOCKS.find(s=>s.id==='sp500').basePrice) / total;
+
+            if (nvidiaRatio > 0.4) return "NVIDIAなどハイリスク・ハイリターンな銘柄への集中度が高いようです。急落時のダメージを和らげるため、トヨタや銀行株（MUFG）などの安定株への分散をおすすめします。";
+            if (sp500Ratio > 0.5) return "S&P500を中心とした、非常に堅実なポートフォリオです。このベースを守りつつ、余裕があれば個別株（ソニーや任天堂など）でリターン向上を狙うのも良い戦略です。";
+
+            return "現在のポートフォリオは適度なバランスが保たれています。市場のニュースをチェックしながら、焦らず長期的な視点で運用を継続しましょう。";
+        };
+
+        const getTradeFeedback = (stockId, amount) => {
+          const sizeInfo = amount >= 10000 ? "思い切った金額での投資ですね！" : "堅実な金額でのスタートですね。";
+          switch(stockId) {
+            case 'sp500': return `王道のインデックス銘柄を${amount}pt買付しましたね。${sizeInfo}このまま相場に一喜一憂せず、長期的な積立を継続するのが資産形成の近道です。`;
+            case 'nvidia': return `AI・半導体セクターのハイグロース株を買付しました。${sizeInfo}高いリターンが期待できる反面、相場急落時の値動き（ボラティリティ）が激しいので、ポートフォリオ全体のバランスにご注意ください。`;
+            case 'toyota': return `日本を代表する大型株への投資、素晴らしい選択です。日々の為替動向（円安・円高）や、グローバルな景気指標をチェックする習慣をつけるとさらに投資スキルが上がりますよ。`;
+            case 'mufg': return `高配当・バリュー株の代表格への投資ですね。インフレや金利上昇局面で強みを発揮しやすい銘柄です。目先の値動きを気にしすぎず、中長期的な保有がセオリーとなります。`;
+            case 'nintendo': return `「推し活投資」とも言える、身近なエンタメ企業への投資ですね。ご自身の好きなサービスを展開する企業を応援することは、投資を長く続けるための大きなモチベーションになります。`;
+            default: return `${amount}ptの買付注文が約定しました。${sizeInfo}一つの銘柄に偏らず、複数の銘柄に「分散投資」を行うことで、リスクをコントロールした運用が可能になります。`;
+          }
+        };
+
+        // --- ログイン画面 ---
+        const LoginScreen = ({ onLogin }) => {
+          const [nickname, setNickname] = useState('');
+          const [password, setPassword] = useState('');
+          const [isLoading, setIsLoading] = useState(false);
+
+          const handleSubmit = (e) => {
+            e.preventDefault();
+            if (!nickname || !password) return;
+            setIsLoading(true);
+            setTimeout(() => { onLogin({ nickname }); }, 1500);
+          };
+
+          return (
+            <div className="min-h-screen flex items-center justify-center relative overflow-hidden font-sans selection:bg-blue-500/30 bg-[#020617]">
+              <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
+                <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[70%] rounded-full bg-blue-700/30 blur-[120px] mix-blend-screen"></div>
+                <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[70%] rounded-full bg-red-700/20 blur-[120px] mix-blend-screen"></div>
+                <div className="absolute inset-0 bg-gradient-to-br from-[#002B6F]/80 via-[#0f172a]/90 to-[#BF0000]/60 z-0"></div>
+              </div>
+              
+              {/* コンテナ幅を広げ、左右のバランスを調整 */}
+              <div className="relative z-10 w-full max-w-5xl p-6 animate-fade-in-up flex flex-col lg:flex-row gap-12 items-center justify-between">
+                  <div className="flex-1 w-full max-w-[480px] lg:flex-[0.9]">
+                    <div className="text-center lg:text-left mb-8">
+                      <div className="inline-flex items-center justify-center gap-4 mb-2">
+                        <div className="text-4xl font-extrabold text-white tracking-tighter drop-shadow-lg">MIZUHO</div>
+                        <span className="text-2xl text-white/50 font-light">×</span>
+                        <div className="text-4xl font-extrabold text-red-500 tracking-tighter drop-shadow-lg">Rakuten</div>
+                      </div>
+                      <div className="text-blue-200 font-bold tracking-widest text-xs mb-4">Blue Canvas プロフェッショナル版</div>
+                      
+                      <div className="bg-black/30 backdrop-blur-sm border border-white/10 rounded-xl p-3 inline-block">
+                        <p className="text-sm font-bold text-white leading-tight">
+                          楽天ポイントで本物の金融市場を体験。<br/>
+                          <span className="text-red-400">ゼロリスク</span>で学ぶ、実践型投資シミュレーター。
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-900/80 backdrop-blur-2xl border border-white/10 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.8)] p-8">
+                      <form onSubmit={handleSubmit} className="space-y-6">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-400 mb-2 tracking-widest flex items-center gap-2">
+                            <Icon name="user" size={14} className="text-blue-500"/> ユーザーID (ニックネーム)
+                          </label>
+                          <input type="text" value={nickname} onChange={(e) => setNickname(e.target.value)} className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-3.5 text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="任意の名前を入力" required />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-400 mb-2 tracking-widest flex items-center gap-2">
+                            <Icon name="lock" size={14} className="text-slate-500"/> パスワード
+                          </label>
+                          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-3.5 text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••••••" required />
+                        </div>
+                        <button type="submit" disabled={isLoading} className={`w-full py-4 rounded-xl font-bold text-sm tracking-widest text-white transition-all transform flex items-center justify-center gap-3 mt-4 ${isLoading ? 'bg-slate-800 cursor-wait' : 'bg-gradient-to-r from-[#002B6F] to-[#2563EB] hover:from-blue-600 hover:to-blue-400 hover:-translate-y-0.5 shadow-[0_0_20px_rgba(37,99,235,0.4)]'}`}>
+                          {isLoading ? <><div className="animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></div>マーケットへ接続中...</> : <>ターミナルにアクセス <Icon name="chevron-right" size={16}/></>}
+                        </button>
+                      </form>
+                    </div>
+                  </div>
+                  
+                  {/* 画像サイズ制限を緩和し、大きく表示 */}
+                  <div className="flex-1 hidden lg:flex justify-center items-center lg:flex-[1.1]">
+                    <img src="./mascot.png" alt="Mizuho Mascot" className="w-full max-w-lg object-contain filter drop-shadow-[0_0_40px_rgba(59,130,246,0.4)] animate-pulse-slow"/>
+                  </div>
+              </div>
+            </div>
+          );
+        };
+
+        // --- ダッシュボード ---
+        const DashboardView = ({ totalAssets, userPoints, portfolio, handleOpenAccount, setActiveTab }) => {
+          const aiFeedback = useMemo(() => generateAIFeedback(portfolio, userPoints, totalAssets), [portfolio, userPoints, totalAssets]);
+          const savingsData = [
+            { month: '4月', savings: 100000, investment: 100000 },
+            { month: '5月', savings: 100000, investment: 102000 },
+            { month: '6月', savings: 100000, investment: 98000 },
+            { month: '7月', savings: 100000, investment: 105000 },
+            { month: '8月', savings: 100000, investment: 112000 },
+          ];
+
+          return (
+            <div className="space-y-6 animate-fade-in text-white h-full pb-10">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Card className="bg-gradient-to-br from-blue-900/80 to-slate-900 border-blue-800/50 relative overflow-hidden group">
+                  <div className="absolute right-0 top-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity"><Icon name="activity" size={120}/></div>
+                  <div className="relative z-10">
+                    <h3 className="text-blue-400 text-xs font-bold tracking-widest mb-2 flex items-center gap-2">総資産評価額</h3>
+                    <div className="flex flex-wrap items-center gap-3 mb-6">
+                      <span className="text-4xl md:text-5xl font-mono font-bold tracking-tight text-white break-all">¥{totalAssets.toLocaleString()}</span>
+                      <span className="text-sm font-medium text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded-md flex items-center border border-emerald-400/20 whitespace-nowrap"><Icon name="arrow-up-right" size={14} className="mr-1"/> +5.4%</span>
+                    </div>
+                    <div className="bg-slate-950/50 rounded-lg p-3 border border-slate-800 inline-block">
+                      <p className="text-xs text-slate-400">【参考】全額を銀行預金した場合: <span className="text-slate-200 font-mono ml-2">¥{(150000).toLocaleString()} (±0%)</span></p>
+                    </div>
+                  </div>
+                </Card>
+                
+                <Card className="border-t-4 border-t-red-600 bg-slate-900/60 relative group">
+                  <div className="flex justify-between items-start mb-2">
+                    <h3 className="text-slate-400 text-xs font-bold tracking-widest">利用可能ポイント (買付余力)</h3>
+                    <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-[10px] font-bold px-2 py-1 rounded-md tracking-wider">RAKUTEN POINT</div>
+                  </div>
+                  <div className="flex items-center gap-3 mb-6">
+                    <span className="text-4xl font-mono font-bold text-white tracking-tight">{userPoints.toLocaleString()}</span>
+                    <span className="text-xl text-slate-500 font-sans">pt</span>
+                  </div>
+                  <div className="flex gap-3 mt-auto">
+                    <button onClick={handleOpenAccount} className="flex-1 py-3 text-xs font-bold text-blue-400 bg-blue-950/30 hover:bg-blue-900/50 rounded-xl transition-all border border-blue-900/50 flex justify-center items-center gap-2">
+                      <Icon name="external-link" size={14}/> みずほ証券口座を開設
+                    </button>
+                    <button onClick={() => setActiveTab('trade')} className="flex-1 py-3 text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-all border border-slate-700 flex justify-center items-center gap-2 group-hover:shadow-lg">
+                      取引画面へ <Icon name="chevron-right" size={14} className="text-slate-400"/>
+                    </button>
+                  </div>
+                </Card>
+              </div>
+
+              {/* MOAI ダイナミックフィードバック */}
+              <div className="bg-gradient-to-r from-blue-950/80 to-[#020617] border border-blue-500/30 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+                <div className="absolute right-0 bottom-0 opacity-10 transform translate-x-1/4 translate-y-1/4"><Icon name="bot" size={150}/></div>
+                <div className="relative z-10 flex gap-4 items-start">
+                    <div className="bg-blue-500/20 p-3 rounded-xl border border-blue-500/50 shrink-0"><Icon name="bot" size={24} className="text-blue-400 animate-pulse-slow"/></div>
+                    <div>
+                        <h4 className="text-sm font-bold text-blue-300 tracking-widest mb-1">AIポートフォリオ診断 (MOAI)</h4>
+                        <p className="text-sm text-slate-200 leading-relaxed font-medium">{aiFeedback}</p>
+                        <button onClick={() => setActiveTab('ai-chat')} className="mt-3 text-xs font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors">
+                            MOAIに詳しく相談する <Icon name="arrow-right" size={12}/>
+                        </button>
+                    </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2">
+                  <Card title={<><Icon name="trending-up" size={16} className="text-blue-400"/> 資産推移シミュレーション（預金 vs 投資）</>}>
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={savingsData}>
+                          <defs>
+                            <linearGradient id="colorInv" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#3B82F6" stopOpacity={0.4}/><stop offset="95%" stopColor="#3B82F6" stopOpacity={0}/></linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" />
+                          <XAxis dataKey="month" tick={{fontSize: 10, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
+                          <YAxis hide domain={['auto', 'auto']} />
+                          <RechartsTooltip contentStyle={{backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '12px', color: '#fff'}} />
+                          <Legend verticalAlign="top" height={36} wrapperStyle={{fontSize: '12px', color: '#cbd5e1'}}/>
+                          <Area type="monotone" name="銀行預金のみ" dataKey="savings" stroke="#64748b" fill="transparent" strokeDasharray="5 5" strokeWidth={2} />
+                          <Area type="monotone" name="ポートフォリオ運用" dataKey="investment" stroke="#3B82F6" fill="url(#colorInv)" strokeWidth={3} activeDot={{r: 6, fill: '#60A5FA', strokeWidth: 0}} />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </Card>
+                </div>
+
+                <div className="lg:col-span-1 space-y-6">
+                  <Card title={<><Icon name="lightbulb" size={16} className="text-yellow-500"/> マーケットインサイト</>}>
+                    <div className="space-y-3">
+                      {INSIGHT_COLUMNS.map((col) => (
+                        <div key={col.id} className="group cursor-pointer hover:bg-slate-800/50 p-3 rounded-xl transition-all border border-transparent hover:border-slate-700">
+                          <h4 className="text-sm font-bold text-slate-200 group-hover:text-blue-400 leading-tight mb-2 transition-colors">{col.title}</h4>
+                          <div className="flex gap-2"><span className="text-[10px] bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-md text-slate-400 tracking-wider">{col.category}</span></div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+
+                  {/* 証券語録辞典の追加 */}
+                  <Card title={<><Icon name="book-open" size={16} className="text-emerald-500"/> 証券語録辞典</>}>
+                    <div className="space-y-4">
+                      {GLOSSARY.map((g, i) => (
+                        <div key={i} className="border-b border-slate-800/50 pb-3 last:border-0 last:pb-0">
+                          <div className="text-xs font-bold text-emerald-400 mb-1">{g.term}</div>
+                          <div className="text-xs text-slate-400 leading-relaxed">{g.desc}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // --- トレード画面 ---
+        const TradeView = ({ selectedStock, setSelectedStock, currentPrice, marketData, handleTrade, tradeFeedback }) => {
+          const [amount, setAmount] = useState('');
+          
+          return (
+            <div className="grid grid-cols-12 gap-6 animate-fade-in h-full text-white pb-10">
+              <div className="col-span-12 lg:col-span-3 h-[600px] overflow-y-auto custom-scrollbar pr-2 space-y-3">
+                {STOCKS.map(s => (
+                  <div key={s.id} onClick={() => setSelectedStock(s)} className={`p-4 rounded-xl cursor-pointer border transition-all ${selectedStock.id === s.id ? 'bg-blue-900/30 border-blue-500/50 shadow-[0_0_20px_rgba(59,130,246,0.15)]' : 'bg-slate-900/40 border-slate-700/50 hover:bg-slate-800/60 hover:border-slate-600'}`}>
+                    <div className="flex justify-between text-xs font-bold mb-1.5 opacity-80 tracking-wider">
+                      <span className={selectedStock.id === s.id ? 'text-blue-400' : 'text-slate-400'}>{s.ticker}</span>
+                      {selectedStock.id === s.id && <span className="text-emerald-400 flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></div>稼働中</span>}
+                    </div>
+                    <div className="font-bold text-sm text-slate-200">{s.name}</div>
+                    <div className="text-[10px] text-slate-500 mt-2 line-clamp-1">{s.tag}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="col-span-12 lg:col-span-9 flex flex-col gap-6">
+                <Card className="flex-1 flex flex-col min-h-[450px]">
+                  <div className="flex justify-between items-center mb-6 shrink-0">
+                    <h2 className="text-xl font-bold text-white tracking-wide">{selectedStock.name} <span className="text-sm font-normal text-slate-500 ml-2">({selectedStock.ticker})</span></h2>
+                    <div className="text-3xl font-mono font-bold text-blue-400">{currentPrice.toFixed(1)} <span className="text-sm text-slate-500 font-sans tracking-widest">JPY/pt</span></div>
+                  </div>
+                  
+                  <div className="flex-1 w-full min-h-0 mt-2">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={marketData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155"/>
+                        <XAxis dataKey="time" hide />
+                        <YAxis domain={[(dataMin) => dataMin * 0.99, (dataMax) => dataMax * 1.01]} orientation="right" tick={{fontSize: 10, fill: '#94a3b8'}} width={45} axisLine={false} tickLine={false}/>
+                        <Line type="monotone" dataKey="price" stroke="#3B82F6" strokeWidth={3} dot={false} isAnimationActive={false}/>
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 shrink-0">
+                    <div className="bg-gradient-to-r from-blue-950/40 to-slate-900/40 border border-blue-500/20 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Icon name="bot" size={16} className="text-blue-400"/>
+                        <span className="text-xs font-bold text-blue-300 tracking-widest">MOAI 銘柄アナリティクス</span>
+                      </div>
+                      <p className="text-sm text-slate-300 leading-relaxed font-medium">{selectedStock.tip}</p>
+                    </div>
+
+                    {tradeFeedback ? (
+                      <div className="bg-gradient-to-r from-emerald-950/40 to-slate-900/40 border border-emerald-500/30 rounded-xl p-4 animate-fade-in-up">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Icon name="message-square" size={16} className="text-emerald-400"/>
+                          <span className="text-xs font-bold text-emerald-300 tracking-widest">MOAI 取引フィードバック</span>
+                        </div>
+                        <p className="text-sm text-slate-300 leading-relaxed font-medium">{tradeFeedback}</p>
+                      </div>
+                    ) : (
+                      <div className="border border-dashed border-slate-700 rounded-xl p-4 flex flex-col items-center justify-center text-slate-500">
+                        <Icon name="activity" size={24} className="mb-2 opacity-50"/>
+                        <p className="text-xs">ポイント買付後、ここにAIからの評価が表示されます。</p>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+
+                <Card className="border-t-4 border-t-red-600 shrink-0">
+                  <div className="flex flex-col md:flex-row gap-6 items-end">
+                    <div className="flex-1 w-full">
+                      <label className="text-xs font-bold text-slate-400 mb-2 block tracking-widest">注文金額（ポイント単位）</label>
+                      <div className="relative">
+                        <Icon name="plus-circle" className="absolute left-4 top-3.5 text-slate-500" size={18}/>
+                        <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-slate-950/50 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-white font-mono placeholder-slate-600" placeholder="例: 1000" />
+                      </div>
+                    </div>
+                    <div className="flex gap-3 w-full md:w-auto">
+                        <button onClick={() => {handleTrade('sell', amount); setAmount('');}} className="flex-1 md:flex-none px-8 py-3.5 border border-slate-600 text-slate-300 font-bold rounded-xl text-sm hover:bg-slate-800 transition-colors tracking-widest">
+                          売却 (Sell)
+                        </button>
+                        <button onClick={() => {handleTrade('buy', amount); setAmount('');}} className="flex-1 md:flex-none px-10 py-3.5 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 text-white font-bold rounded-xl text-sm shadow-[0_4px_20px_rgba(220,38,38,0.3)] hover:shadow-[0_4px_25px_rgba(220,38,38,0.5)] transition-all transform active:scale-95 tracking-widest">
+                          買付 (Buy)
+                        </button>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          );
+        };
+
+        // --- AI相談チャット ---
+        const AiChatView = ({ portfolio, userPoints, totalAssets, userProfile }) => {
+            const [messages, setMessages] = useState([
+                { id: 1, sender: 'moai', text: `こんにちは、${userProfile.nickname}さん。みずほ証券の生成AI「MOAI」です。あなたのポートフォリオ分析や、相場・銘柄についての質問にお答えします。下のボタンから気になるトピックを選んでください。` }
+            ]);
+            const [isTyping, setIsTyping] = useState(false);
+            const messagesEndRef = useRef(null);
+
+            const scrollToBottom = () => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); };
+            useEffect(() => { scrollToBottom(); }, [messages]);
+
+            const handleAsk = (question, answerLogic) => {
+                setMessages(prev => [...prev, { id: Date.now(), sender: 'user', text: question }]);
+                setIsTyping(true);
+                setTimeout(() => {
+                    setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'moai', text: answerLogic() }]);
+                    setIsTyping(false);
+                }, 1500);
+            };
+
+            const prompts = [
+                { label: "今の私のポートフォリオを診断して", q: "現在のポートフォリオの状態についてアドバイスをお願いします。", ans: () => generateAIFeedback(portfolio, userPoints, totalAssets) },
+                { label: "NISA初心者は何から買うべき？", q: "投資初心者ですが、NISAではどのような銘柄から買えばいいですか？", ans: () => "初心者の方には、世界中の企業に分散投資ができる「S&P500」や「オール・カントリー（オルカン）」などのインデックスファンドの積立が最もおすすめです。当アプリのラインナップにある「eMAXIS Slim 米国株式」等がそれに該当します。" },
+                { label: "インフレに強い銘柄は？", q: "昨今のインフレに強いのはどのような銘柄ですか？", ans: () => "インフレ局面では金利が上昇しやすいため、利ざやが改善する「銀行株（三菱UFJなど）」が強い傾向にあります。逆に、将来の利益を先取りして買われているハイテク・グロース株（成長株）は金利上昇に弱く、下落しやすいので注意が必要です。" }
+            ];
+
+            return (
+                <div className="h-full flex flex-col pb-10">
+                    <Card className="flex-1 flex flex-col bg-slate-900/80">
+                        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-6">
+                            {messages.map(m => (
+                                <div key={m.id} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in-up`}>
+                                    {m.sender === 'moai' && <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/50 flex items-center justify-center mr-3 shrink-0 mt-1"><Icon name="bot" size={16} className="text-blue-400"/></div>}
+                                    <div className={`max-w-[80%] rounded-2xl p-4 text-sm leading-relaxed ${m.sender === 'user' ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-slate-800 text-slate-200 border border-slate-700 rounded-tl-none'}`}>{m.text}</div>
+                                </div>
+                            ))}
+                            {isTyping && (
+                                <div className="flex justify-start animate-fade-in">
+                                    <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/50 flex items-center justify-center mr-3 shrink-0 mt-1"><Icon name="bot" size={16} className="text-blue-400"/></div>
+                                    <div className="bg-slate-800 border border-slate-700 rounded-2xl rounded-tl-none p-4 flex gap-1 items-center"><div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce"></div><div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{animationDelay: '0.2s'}}></div><div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{animationDelay: '0.4s'}}></div></div>
+                                </div>
+                            )}
+                            <div ref={messagesEndRef} />
+                        </div>
+                        <div className="p-4 border-t border-slate-700/50 bg-slate-900/50">
+                            <p className="text-xs text-slate-400 mb-3 font-bold tracking-widest">よくある質問から選ぶ</p>
+                            <div className="flex flex-wrap gap-2">
+                                {prompts.map((p, idx) => <button key={idx} onClick={() => handleAsk(p.q, p.ans)} disabled={isTyping} className="text-xs bg-slate-800 hover:bg-blue-900/50 border border-slate-700 hover:border-blue-500/50 text-slate-300 py-2 px-4 rounded-full disabled:opacity-50">{p.label}</button>)}
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+            );
+        };
+
+        // --- 〇×クイズ画面 (新規追加) ---
+        const QuizView = () => {
+          const [current, setCurrent] = useState(0);
+          const [score, setScore] = useState(0);
+          const [answered, setAnswered] = useState(false);
+          const [isCorrect, setIsCorrect] = useState(false);
+          const [finished, setFinished] = useState(false);
+
+          const handleAnswer = (choice) => {
+            const correct = QUIZ_QUESTIONS[current].a === choice;
+            setIsCorrect(correct);
+            if (correct) setScore(score + 1);
+            setAnswered(true);
+          };
+
+          const nextQuestion = () => {
+            if (current + 1 < QUIZ_QUESTIONS.length) {
+              setCurrent(current + 1);
+              setAnswered(false);
+            } else {
+              setFinished(true);
+            }
+          };
+
+          const restartQuiz = () => {
+            setCurrent(0);
+            setScore(0);
+            setAnswered(false);
+            setFinished(false);
+          };
+
+          if (finished) {
+            return (
+              <div className="max-w-2xl mx-auto pt-8 pb-10 animate-fade-in-up">
+                <Card className="text-center py-10">
+                  <Icon name="award" size={64} className="text-yellow-500 mx-auto mb-4"/>
+                  <h2 className="text-2xl font-bold text-white mb-2">クイズ結果</h2>
+                  <p className="text-5xl font-mono text-blue-400 font-bold mb-6">{score} <span className="text-2xl text-slate-400">/ {QUIZ_QUESTIONS.length}</span></p>
+                  
+                  <p className="text-slate-300 mb-8 leading-relaxed">
+                    {score === 5 ? "全問正解！素晴らしい金融リテラシーです！ぜひ実際の取引にも挑戦してみてください。" : 
+                     score >= 3 ? "惜しい！あともう一歩でプロレベルです。証券語録辞典も活用してみましょう。" : 
+                     "投資の世界へようこそ！まずはダッシュボードの解説やAIの力を借りて基礎を学んでいきましょう。"}
+                  </p>
+                  
+                  <button onClick={restartQuiz} className="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-sm transition-colors shadow-lg">
+                    もう一度挑戦する
+                  </button>
+                </Card>
+              </div>
+            );
+          }
+
+          const q = QUIZ_QUESTIONS[current];
+
+          return (
+            <div className="max-w-3xl mx-auto h-full flex flex-col pb-10 pt-4 animate-fade-in">
+              <div className="mb-6 flex justify-between items-center px-2">
+                <span className="text-sm font-bold text-slate-400 tracking-widest">証券・株式 基礎クイズ</span>
+                <span className="text-xs bg-slate-800 px-3 py-1 rounded-full text-slate-300 font-mono">Question {current + 1} / {QUIZ_QUESTIONS.length}</span>
+              </div>
+              
+              <Card className="flex-1 flex flex-col justify-center relative">
+                <div className="w-full bg-slate-800/50 h-2 absolute top-0 left-0">
+                  <div className="bg-blue-500 h-2 transition-all duration-300" style={{ width: `${((current) / QUIZ_QUESTIONS.length) * 100}%` }}></div>
+                </div>
+
+                <div className="text-center px-4 md:px-10 py-6">
+                  <p className="text-xl md:text-2xl font-bold text-white leading-relaxed mb-10">{q.q}</p>
+                  
+                  {!answered ? (
+                    <div className="flex gap-6 justify-center max-w-sm mx-auto">
+                      <button onClick={() => handleAnswer(true)} className="flex-1 aspect-square bg-slate-800 hover:bg-blue-900/40 border-2 border-slate-600 hover:border-blue-400 rounded-2xl flex flex-col items-center justify-center gap-3 transition-all transform hover:-translate-y-1 group">
+                        <Icon name="circle" size={48} className="text-blue-400 group-hover:scale-110 transition-transform"/>
+                        <span className="font-bold text-slate-300 text-lg">〇 (正しい)</span>
+                      </button>
+                      <button onClick={() => handleAnswer(false)} className="flex-1 aspect-square bg-slate-800 hover:bg-red-900/40 border-2 border-slate-600 hover:border-red-400 rounded-2xl flex flex-col items-center justify-center gap-3 transition-all transform hover:-translate-y-1 group">
+                        <Icon name="x" size={48} className="text-red-400 group-hover:scale-110 transition-transform"/>
+                        <span className="font-bold text-slate-300 text-lg">× (誤り)</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="animate-fade-in-up">
+                      <div className={`inline-flex items-center gap-2 px-6 py-2 rounded-full font-bold text-lg mb-6 ${isCorrect ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-500/50' : 'bg-red-950/50 text-red-400 border border-red-500/50'}`}>
+                        {isCorrect ? <><Icon name="check-circle" size={24}/> 正解！</> : <><Icon name="x-circle" size={24}/> 不正解...</>}
+                      </div>
+                      <div className="bg-slate-800/60 p-6 rounded-xl border border-slate-700 text-left mb-8">
+                        <p className="text-xs text-slate-400 font-bold tracking-widest mb-2 border-b border-slate-700 pb-2">解説</p>
+                        <p className="text-sm text-slate-200 leading-relaxed font-medium">{q.expl}</p>
+                      </div>
+                      <button onClick={nextQuestion} className="px-10 py-3.5 bg-white text-slate-900 font-bold rounded-xl text-sm transition-colors shadow-lg hover:bg-slate-200 flex items-center justify-center gap-2 mx-auto">
+                        次の問題へ <Icon name="arrow-right" size={16}/>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            </div>
+          );
+        };
+
+        const BacktestView = () => {
+          const [scenario, setScenario] = useState('corona');
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 animate-fade-in text-white h-full pb-10">
+              <div className="lg:col-span-1 space-y-3 overflow-y-auto custom-scrollbar pr-2 pb-4">
+                {Object.entries(SCENARIOS).map(([key, s]) => (
+                  <button key={key} onClick={() => setScenario(key)} className={`w-full text-left p-4 rounded-xl border transition-all ${scenario === key ? 'bg-blue-900/30 border-blue-500/50 shadow-[0_0_15px_rgba(59,130,246,0.1)]' : 'bg-slate-900/40 border-slate-700/50 hover:bg-slate-800/50 hover:border-slate-600'}`}>
+                    <div className={`font-bold text-sm mb-1 ${scenario === key ? 'text-blue-400' : 'text-slate-300'}`}>{s.label}</div>
+                    <div className="text-xs text-slate-500 mt-1 leading-relaxed">{s.description}</div>
+                  </button>
+                ))}
+              </div>
+              <div className="lg:col-span-3">
+                <Card className="h-full relative border-t-4 border-t-red-600 min-h-[450px]">
+                  <div className="h-full w-full relative flex flex-col">
+                    <div className="flex-1 min-h-0 w-full mb-8">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={SCENARIOS[scenario].data} margin={{ top: 20, right: 10, left: 10, bottom: 20 }}>
+                          <defs><linearGradient id="colorScenario" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#EF4444" stopOpacity={0.3}/><stop offset="95%" stopColor="#EF4444" stopOpacity={0}/></linearGradient></defs>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155"/>
+                          <XAxis dataKey="month" tick={{fontSize: 10, fill: '#94a3b8'}} axisLine={false} tickLine={false}/>
+                          <YAxis hide domain={[(dataMin) => (dataMin - 15), (dataMax) => (dataMax + 15)]}/>
+                          <RechartsTooltip contentStyle={{backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '12px', color: '#fff'}}/>
+                          <Area type="monotone" dataKey="value" stroke="#EF4444" strokeWidth={3} fill="url(#colorScenario)" />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="absolute bottom-[10%] left-[10%] md:left-[15%] bg-slate-900/95 backdrop-blur-md p-5 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.8)] border-l-4 border-red-500 max-w-sm z-10 animate-fade-in-up">
+                      <p className="text-xs font-bold text-red-400 mb-2 tracking-widest flex items-center gap-1"><Icon name="lightbulb" size={14}/> {SCENARIOS[scenario].insightTitle}</p>
+                      <p className="text-sm text-slate-300 leading-relaxed">{SCENARIOS[scenario].insightText}</p>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          );
+        };
+
+        const CommunityView = ({ userProfile }) => {
+          const rankings = [{ rank: 1, name: 'Takuya_FX', sharpe: 2.4 }, { rank: 2, name: '投資初心者@レイ', sharpe: 1.9 }, { rank: 3, name: 'Kenji_Value', sharpe: 1.5 }, { rank: 12, name: userProfile.nickname, sharpe: 1.2, isMe: true }, { rank: 99, name: '全ユーザー平均', sharpe: 0.1 }].sort((a,b) => b.sharpe - a.sharpe);
+          return (
+            <div className="space-y-6 animate-fade-in text-white pb-10">
+              <div className="bg-gradient-to-r from-blue-900/80 to-slate-900 p-8 rounded-2xl border border-blue-800/30 shadow-2xl relative overflow-hidden">
+                <div className="relative z-10"><h2 className="text-3xl font-bold flex items-center gap-3 tracking-tight mb-2"><Icon name="award" className="text-yellow-500" size={32}/> 個人 運用成績ランキング</h2><p className="text-slate-400 text-sm mt-2">全国のユーザーとリスク調整後リターン（シャープレシオ）で競い合います。</p></div>
+                <Icon name="award" className="absolute -right-4 -bottom-4 text-blue-500/10 transform -rotate-12 pointer-events-none w-48 h-48" size={192}/>
+              </div>
+              <Card className="p-0 overflow-hidden" title="リスク調整後リターン (シャープレシオ)">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-900/50 border-b border-slate-700"><tr><th className="px-6 py-4 text-left text-xs font-bold text-slate-500 tracking-widest">順位</th><th className="px-6 py-4 text-left text-xs font-bold text-slate-500 tracking-widest">ユーザー名</th><th className="px-6 py-4 text-right text-xs font-bold text-slate-500 tracking-widest">シャープレシオ</th></tr></thead>
+                  <tbody className="divide-y divide-slate-800/50">
+                    {rankings.map((r, i) => (
+                      <tr key={i} className={`transition-colors ${r.isMe ? 'bg-blue-900/20' : 'hover:bg-slate-800/30'}`}>
+                        <td className="px-6 py-5 font-mono font-bold text-blue-400 text-lg">#{i+1}</td>
+                        <td className="px-6 py-5"><div className="font-bold text-slate-200 flex items-center gap-2 text-base">{r.name}{r.isMe && <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded-full tracking-widest">YOU</span>}</div></td>
+                        <td className="px-6 py-5 text-right font-mono font-bold text-white text-lg bg-slate-900/20">{r.sharpe}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          );
+        };
+
+        const ProfileView = ({ userProfile }) => {
+          return (
+            <div className="max-w-2xl mx-auto space-y-6 animate-fade-in text-white pt-8 pb-10">
+              <h2 className="text-2xl font-bold tracking-tight mb-8">プロフィール設定</h2>
+              <Card>
+                <div className="space-y-6">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-400 mb-2 tracking-widest">ユーザーID (ニックネーム)</label>
+                    <input type="text" value={userProfile.nickname} disabled className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-500 cursor-not-allowed" />
+                    <p className="text-[10px] text-slate-500 mt-2">ユーザーIDは登録後に変更することはできません。</p>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          );
+        };
+
+        // --- メインアプリ ---
+        function BlueCanvasFinal() {
+          const [isLoggedIn, setIsLoggedIn] = useState(false);
+          const [userProfile, setUserProfile] = useState(null);
+          const [activeTab, setActiveTab] = useState('dashboard');
+          
+          const [userPoints, setUserPoints] = useState(15000); 
+          const [portfolio, setPortfolio] = useState({ 'mufg': 10, 'toyota': 5 }); 
+          const [marketData, setMarketData] = useState([]); 
+          const [selectedStock, setSelectedStock] = useState(STOCKS[0]);
+          const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+          const [notification, setNotification] = useState(null);
+          
+          const [tradeFeedback, setTradeFeedback] = useState(null);
+
+          useEffect(() => {
+            if (!isLoggedIn) return;
+            let data = [];
+            let price = selectedStock.basePrice;
+            for (let i = 0; i < 30; i++) {
+              price = price * (1 + (Math.random() - 0.5) * selectedStock.volatility);
+              data.push({ time: i, price });
+            }
+            setMarketData(data);
+
+            const interval = setInterval(() => {
+              setMarketData(prev => {
+                if (prev.length === 0) return prev;
+                const last = prev[prev.length - 1];
+                const newPrice = last.price * (1 + (Math.random() - 0.5) * selectedStock.volatility);
+                return [...prev.slice(1), { time: last.time + 1, price: newPrice }];
+              });
+            }, 2000);
+            return () => clearInterval(interval);
+          }, [isLoggedIn, selectedStock]);
+
+          const currentPrice = marketData.length > 0 ? marketData[marketData.length - 1].price : selectedStock.basePrice;
+          
+          const totalAssets = useMemo(() => {
+            let stockVal = 0;
+            Object.entries(portfolio).forEach(([id, amount]) => {
+              const stock = STOCKS.find(s => s.id === id);
+              if(stock) stockVal += amount * (id === selectedStock.id ? currentPrice : stock.basePrice);
+            });
+            return Math.floor(userPoints + stockVal);
+          }, [userPoints, portfolio, currentPrice, selectedStock]);
+
+          const showToast = (type, text) => {
+            setNotification({ type, text });
+            setTimeout(() => setNotification(null), 3500);
+          };
+
+          const handleTrade = (type, amount) => {
+            const numAmount = Number(amount);
+            if (!numAmount || numAmount <= 0) return;
+
+            const qty = numAmount / currentPrice;
+            if (type === 'buy') {
+              if (userPoints < numAmount) {
+                showToast('error', 'ポイントが不足しています。本格的な投資はみずほ証券口座で始めましょう！');
+                return;
+              }
+              setUserPoints(prev => prev - numAmount);
+              setPortfolio(prev => ({...prev, [selectedStock.id]: (prev[selectedStock.id] || 0) + qty}));
+              showToast('success', `${selectedStock.ticker} を ${numAmount}pt 買付しました`);
+              setTradeFeedback(getTradeFeedback(selectedStock.id, numAmount));
+            } else {
+              if ((portfolio[selectedStock.id] || 0) * currentPrice < numAmount) {
+                showToast('error', '保有資産の残高が不足しています');
+                return;
+              }
+              setUserPoints(prev => prev + numAmount);
+              setPortfolio(prev => ({...prev, [selectedStock.id]: (prev[selectedStock.id] || 0) - qty}));
+              showToast('success', `${selectedStock.ticker} を ${numAmount}pt 売却しました`);
+              setTradeFeedback(null); 
+            }
+          };
+
+          if (!isLoggedIn) return <LoginScreen onLogin={(p) => {setUserProfile(p); setIsLoggedIn(true);}} />;
+
+          return (
+            <div className="flex h-screen bg-[#020617] font-sans text-slate-200 overflow-hidden selection:bg-blue-500/30">
+              {notification && (
+                <div className={`fixed top-6 right-6 px-5 py-4 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] z-50 flex items-center gap-3 animate-fade-in-up border backdrop-blur-md ${notification.type === 'error' ? 'bg-red-950/80 border-red-500/50 text-red-200' : 'bg-emerald-950/80 border-emerald-500/50 text-emerald-200'}`}>
+                  {notification.type === 'error' ? <Icon name="info" size={18} className="text-red-400"/> : <Icon name="play-circle" size={18} className="text-emerald-400"/>}
+                  <span className="text-sm font-medium tracking-wide">{notification.text}</span>
+                </div>
+              )}
+
+              <aside className={`fixed inset-y-0 left-0 w-64 bg-slate-900/40 backdrop-blur-2xl border-r border-slate-800/50 z-40 transform transition-transform duration-300 md:relative md:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                <div className="p-6 border-b border-slate-800/50 flex justify-between items-center">
+                  <div>
+                    <div className="text-xl font-extrabold text-white tracking-tighter">MIZUHO</div>
+                    <div className="text-[10px] tracking-[0.3em] text-blue-500 font-bold mt-0.5">BLUE CANVAS</div>
+                  </div>
+                  <button onClick={() => setIsSidebarOpen(false)} className="md:hidden text-slate-400 hover:text-white"><Icon name="x" size={24}/></button>
+                </div>
+                
+                <div className="p-4 flex flex-col h-[calc(100%-80px)]">
+                   <nav className="space-y-1.5 flex-1">
+                     {[
+                       {id: 'dashboard', label: 'ダッシュボード', icon: 'activity'},
+                       {id: 'quiz', label: '投資〇×クイズ', icon: 'check-circle'},
+                       {id: 'trade', label: 'マーケット＆取引', icon: 'briefcase'},
+                       {id: 'ai-chat', label: 'AI相談 (MOAI)', icon: 'message-square'},
+                       {id: 'backtest', label: '急変シミュレーション', icon: 'shield-alert'},
+                       {id: 'community', label: 'ユーザーランキング', icon: 'users'},
+                       {id: 'profile', label: '設定', icon: 'settings'},
+                     ].map(item => (
+                       <button key={item.id} onClick={() => {setActiveTab(item.id); setIsSidebarOpen(false)}} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group relative overflow-hidden ${activeTab === item.id ? 'text-white bg-blue-600/10 border border-blue-500/20' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent'}`}>
+                         {activeTab === item.id && <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-r-full"></div>}
+                         <Icon name={item.icon} size={18} className={`${activeTab === item.id ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-400'} transition-colors`}/>
+                         <span className="tracking-wide">{item.label}</span>
+                         {item.id === 'ai-chat' && <span className="absolute right-3 top-1/2 -translate-y-1/2 flex h-2 w-2"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span></span>}
+                         {item.id === 'quiz' && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] bg-red-600 px-1.5 rounded text-white font-bold animate-pulse">NEW</span>}
+                       </button>
+                     ))}
+                   </nav>
+                   
+                   <div className="pt-4 border-t border-slate-800/50">
+                     <div className="flex items-center gap-3 px-2 mb-4">
+                       <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center font-bold text-white shadow-lg border border-blue-500/30">
+                         {userProfile.nickname.slice(0,2).toUpperCase()}
+                       </div>
+                       <div className="truncate">
+                         <div className="text-[10px] text-slate-500 tracking-widest">ログイン中</div>
+                         <div className="text-sm font-bold text-slate-200 truncate">{userProfile.nickname}</div>
+                       </div>
+                     </div>
+                     <button onClick={() => setIsLoggedIn(false)} className="w-full flex items-center justify-center gap-2 text-xs text-slate-500 hover:text-red-400 transition-colors py-2 rounded-lg hover:bg-slate-800/50 tracking-widest"><Icon name="log-out" size={14}/> ログアウト</button>
+                   </div>
+                </div>
+              </aside>
+
+              <div className="flex-1 flex flex-col h-screen relative">
+                <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-blue-900/10 rounded-full blur-[100px] pointer-events-none z-0"></div>
+                <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-red-900/5 rounded-full blur-[120px] pointer-events-none z-0"></div>
+
+                <header className="h-20 border-b border-slate-800/50 flex items-center justify-between px-8 shrink-0 bg-[#020617]/80 backdrop-blur-xl z-30">
+                  <div className="flex items-center gap-4">
+                    <button onClick={() => setIsSidebarOpen(true)} className="md:hidden text-slate-400 hover:text-white"><Icon name="menu" size={24}/></button>
+                    <h2 className="font-bold text-white text-xl tracking-wide flex items-center gap-3">
+                      {activeTab === 'dashboard' && <><Icon name="activity" size={24} className="text-blue-500"/> ダッシュボード</>}
+                      {activeTab === 'quiz' && <><Icon name="check-circle" size={24} className="text-blue-500"/> 投資〇×クイズ</>}
+                      {activeTab === 'trade' && <><Icon name="briefcase" size={24} className="text-blue-500"/> マーケット＆取引</>}
+                      {activeTab === 'ai-chat' && <><Icon name="bot" size={24} className="text-blue-500"/> AI相談 (MOAI)</>}
+                      {activeTab === 'profile' && <><Icon name="user" size={24} className="text-blue-500"/> プロフィール設定</>}
+                      {activeTab === 'community' && <><Icon name="award" size={24} className="text-yellow-500"/> ユーザーランキング</>}
+                      {activeTab === 'backtest' && <><Icon name="shield-alert" size={24} className="text-red-500"/> 相場急変シミュレーション</>}
+                    </h2>
+                  </div>
+                </header>
+
+                <main className="flex-1 overflow-y-auto p-4 md:p-8 z-20 custom-scrollbar relative">
+                  <div className="max-w-7xl mx-auto h-full">
+                    {activeTab === 'dashboard' && <DashboardView totalAssets={totalAssets} userPoints={userPoints} portfolio={portfolio} handleOpenAccount={() => showToast('success', 'みずほ証券の口座開設ページへ遷移します')} setActiveTab={setActiveTab} />}
+                    {activeTab === 'quiz' && <QuizView />}
+                    {activeTab === 'trade' && <TradeView selectedStock={selectedStock} setSelectedStock={(s) => {setSelectedStock(s); setTradeFeedback(null);}} currentPrice={currentPrice} marketData={marketData} handleTrade={handleTrade} tradeFeedback={tradeFeedback} />}
+                    {activeTab === 'ai-chat' && <AiChatView portfolio={portfolio} userPoints={userPoints} totalAssets={totalAssets} userProfile={userProfile} />}
+                    {activeTab === 'backtest' && <BacktestView />}
+                    {activeTab === 'community' && <CommunityView userProfile={userProfile} />}
+                    {activeTab === 'profile' && <ProfileView userProfile={userProfile} />}
+                  </div>
+                </main>
+              </div>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<BlueCanvasFinal />);
+    </script>
+</body>
+</html>
